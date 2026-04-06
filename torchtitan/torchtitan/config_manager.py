@@ -91,6 +91,9 @@ class Metrics:
     enable_wandb: bool = False
     """Whether to log metrics to Weights & Biases"""
 
+    enable_clearml: bool = False
+    """Whether to log metrics to ClearML"""
+
 
 @dataclass
 class Model:

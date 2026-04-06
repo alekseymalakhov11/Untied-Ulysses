@@ -3,7 +3,7 @@ We support automatically collecting metrics such as
 2. Memory metrics to measure max VRAM consumption and the number of OOMs
 3. Timing metrics to measure data loading bottlenecks
 
-Those metrics can then be visualized in either a TensorBoard or WandDB dashboard
+Those metrics can then be visualized in TensorBoard, Weights & Biases, or ClearML dashboards
 
 ## TensorBoard
 
@@ -32,3 +32,16 @@ So all you need to do is make sure that `metrics.enable_wandb` is enabled
 For an example you can inspect the Llama 3 [debug_model.toml](../torchtitan/models/llama3/train_configs/debug_model.toml)
 
 Note that if both W&B and Tensorboard are enabled then we will prioritize W&B.
+
+
+## ClearML
+
+ClearML will automatically send metrics to your configured ClearML server when the `clearml` package is installed and ClearML credentials are configured.
+
+Enable it by setting `metrics.enable_clearml=true` in your config or passing it from CLI.
+
+You can optionally customize the project and task names with environment variables:
+- `CLEARML_PROJECT` (defaults to `torchtitan`)
+- `CLEARML_TASK` (defaults to a timestamped torchtitan task name)
+
+Note that logger priority is W&B first, then ClearML, then TensorBoard when multiple backends are enabled.

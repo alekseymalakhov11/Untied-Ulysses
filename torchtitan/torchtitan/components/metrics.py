@@ -162,6 +162,46 @@ class WandBLogger(BaseLogger):
             self.wandb.finish()
 
 
+class ClearMLLogger(BaseLogger):
+    """Logger implementation for ClearML."""
+
+    def __init__(self, log_dir: str, tag: str | None = None):
+        # Import clearml here to avoid startup import
+        from clearml import Task
+
+        self.tag = tag
+
+        # Create logging directory
+        os.makedirs(log_dir, exist_ok=True)
+
+        project_name = os.getenv("CLEARML_PROJECT", "torchtitan")
+        default_task_name = f"torchtitan-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        task_name = os.getenv("CLEARML_TASK", default_task_name)
+
+        self.task = Task.init(
+            project_name=project_name,
+            task_name=task_name,
+            output_uri=log_dir,
+            reuse_last_task_id=False,
+        )
+        self.clearml_logger = self.task.get_logger()
+        logger.info("ClearML logging enabled")
+
+    def log(self, metrics: dict[str, Any], step: int) -> None:
+        for k, v in metrics.items():
+            metric_key = k if self.tag is None else f"{self.tag}/{k}"
+            title, _, series = metric_key.rpartition("/")
+            if not title:
+                title = "metrics"
+                series = metric_key
+            self.clearml_logger.report_scalar(
+                title=title, series=series, value=v, iteration=step
+            )
+
+    def close(self) -> None:
+        self.task.close()
+
+
 def ensure_pp_loss_visible(
     parallel_dims: ParallelDims, job_config: JobConfig, color: Color
 ) -> None:
@@ -233,12 +273,15 @@ def _build_metric_logger(
     # Log initial config state
     logger.debug(
         f"Building logger with config: wandb={metrics_config.enable_wandb}, "
+        f"clearml={getattr(metrics_config, 'enable_clearml', False)}, "
         f"tensorboard={metrics_config.enable_tensorboard}"
     )
 
     # Check if any logging backend is enabled
     has_logging_enabled = (
-        metrics_config.enable_tensorboard or metrics_config.enable_wandb
+        metrics_config.enable_tensorboard
+        or metrics_config.enable_wandb
+        or getattr(metrics_config, "enable_clearml", False)
     )
 
     # Determine if this rank should log
@@ -278,6 +321,18 @@ def _build_metric_logger(
                 )
             else:
                 logger.error(f"Failed to create WandB logger: {e}")
+
+    if getattr(metrics_config, "enable_clearml", False):
+        logger.debug("Attempting to create ClearML logger")
+        try:
+            return ClearMLLogger(base_log_dir, tag)
+        except Exception as e:
+            if "No module named 'clearml'" in str(e):
+                logger.error(
+                    "Failed to create ClearML logger: No module named 'clearml'. Please install it using 'pip install clearml'."
+                )
+            else:
+                logger.error(f"Failed to create ClearML logger: {e}")
 
     if metrics_config.enable_tensorboard:
         logger.debug("Creating TensorBoard logger")
